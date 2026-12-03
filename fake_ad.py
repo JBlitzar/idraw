@@ -207,6 +207,9 @@ class FakeAD:
         self.pen_op_time += self._pen_time(False)
         self.updowns += 1
 
+    def pen_w(self, s):
+        turtle.pensize( s * self.SCALE)
+
 
 def main():
     ad = FakeAD()
