@@ -14,7 +14,7 @@ LINE_W = 0.05
 
 def shift_pts(pts, dx, dy):
     """Shift sample polygon (inches) so the mask appears moved by (dx, dy) cells."""
-    return [(x - dx * CELL, y - dy * CELL) for x, y in pts]
+    return [(W - (x - dx * CELL), H - (y - dy * CELL)) for x, y in pts]
 
 def fill_disc(cx, cy, R, w=LINE_W, seg=0.01):
     """Fill a disc of outer radius R with concentric rings, outside in.
