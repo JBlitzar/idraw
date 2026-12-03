@@ -86,10 +86,10 @@ def circle(cx, cy, r, n=24):
 
 
 def main():
-    # from pyaxidraw import axidraw
-    # ad = axidraw.AxiDraw()
-    ad = FakeAD()
-    ad.pen_w(LINE_W)
+    from pyaxidraw import axidraw
+    ad = axidraw.AxiDraw()
+    # ad = FakeAD()
+    # ad.pen_w(LINE_W)
 
     ad.interactive()
     ad.options.speed_pendown = 80
