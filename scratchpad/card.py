@@ -4,7 +4,7 @@ from tqdm import trange
 import math
 from fake_ad import FakeAD
 
-W, H = 8.5, 11                 # inches, portrait
+W, H = 5.5, 8.5#8.5, 11                 # inches, portrait
 PPI = 200                        # mask resolution
 CELL = 0.12                 # hex center-to-center spacing (inches)
 ANGLES = (0, 20, 40)             # c, m, y grid rotations (degrees)
