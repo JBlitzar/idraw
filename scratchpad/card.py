@@ -4,7 +4,7 @@ from tqdm import trange
 import math
 from fake_ad import FakeAD
 
-W, H = 4.25, 5.5                 # inches, portrait
+W, H = 8.5, 11                 # inches, portrait
 PPI = 200                        # mask resolution
 CELL = 0.12                 # hex center-to-center spacing (inches)
 ANGLES = (0, 20, 40)             # c, m, y grid rotations (degrees)
@@ -43,7 +43,7 @@ def make_mask():
     font = cv2.FONT_HERSHEY_SIMPLEX
     lines = ["Happy", "Birthday!"]
     scale = 0.8 * m.shape[1] / cv2.getTextSize(lines[1], font, 1, 1)[0][0]
-    th = max(1, int(scale * 3))
+    th = max(1, int(scale * 7))
     sizes = [cv2.getTextSize(s, font, scale, th)[0] for s in lines]
     gap = int(0.5 * sizes[0][1])
     y = (m.shape[0] - (sum(h for _, h in sizes) + gap)) // 2
@@ -84,10 +84,10 @@ def circle(cx, cy, r, n=24):
 
 
 def main():
-    from pyaxidraw import axidraw
-    ad = axidraw.AxiDraw()
-    # ad = FakeAD()
-    # ad.pen_w(LINE_W)
+    # from pyaxidraw import axidraw
+    # ad = axidraw.AxiDraw()
+    ad = FakeAD()
+    ad.pen_w(LINE_W)
 
     ad.interactive()
     ad.options.speed_pendown = 80
