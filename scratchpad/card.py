@@ -107,6 +107,7 @@ def main():
     ad.penup()
     for angle, color in zip(ANGLES, COLORS):
         ad._color = color
+        input(f"insert {color}")
         dx, dy = OFFSETS[color]
         for cx, cy, hexpts in hex_cells(angle):
             f = coverage(padded, pad, shift_pts(hexpts, dx, dy))
