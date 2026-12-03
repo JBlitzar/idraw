@@ -109,6 +109,8 @@ def main():
     for angle, color in zip(ANGLES, COLORS):
         ad._color = color
         input(f"insert {color}")
+        if input("skip?") == "y":
+            continue
         dx, dy = OFFSETS[color]
         for cx, cy, hexpts in hex_cells(angle):
             f = coverage(padded, pad, shift_pts(hexpts, dx, dy))
