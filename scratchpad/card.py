@@ -16,22 +16,20 @@ def shift_pts(pts, dx, dy):
     """Shift sample polygon (inches) so the mask appears moved by (dx, dy) cells."""
     return [(x - dx * CELL, y - dy * CELL) for x, y in pts]
 
-def spiral(cx, cy, R, w=LINE_W, seg=0.01):
-    """Filled disc of outer radius R. Archimedean spiral when there's room for
-    at least one full turn, otherwise a single outline circle."""
-    rmax = R - w / 2             # centerline stops half a pen-width short of the edge
-    if rmax <= 0:                # smaller than the pen itself: a dot is the best we can do
-        return [(cx, cy), (cx + 1e-3, cy)]
-    if rmax < w:                 # less than one turn: closed circle on the centerline
-        return circle(cx, cy, rmax, n=max(12, int(2 * math.pi * rmax / seg)))
-    th_max = 2 * math.pi * rmax / w
-    pts, th = [], 0.0
-    while th < th_max:
-        r = w * th / (2 * math.pi)
-        pts.append((cx + r * math.cos(th), cy + r * math.sin(th)))
-        th += seg / max(r, w)
-    pts.append((cx + rmax * math.cos(th_max), cy + rmax * math.sin(th_max)))
-    return pts
+def fill_disc(cx, cy, R, w=LINE_W, seg=0.01):
+    """Fill a disc of outer radius R with concentric rings, outside in.
+    - R <= w/2: the pen footprint covers it, so draw a dot
+    - otherwise: draw the outline with its outer ink edge at R (centerline R - w/2),
+      then recurse on the remaining inner disc of radius R - w"""
+    paths = []
+    while R > 0:
+        if R <= w / 2:
+            paths.append([(cx, cy), (cx + 1e-3, cy)])
+            break
+        rc = R - w / 2
+        paths.append(circle(cx, cy, rc, n=max(12, int(2 * math.pi * rc / seg))))
+        R -= w
+    return paths
 
 def draw_polyline(ad, vertices: list[tuple[float, float]]):
     if len(vertices) >= 2:
@@ -112,7 +110,8 @@ def main():
         for cx, cy, hexpts in hex_cells(angle):
             f = coverage(padded, pad, shift_pts(hexpts, dx, dy))
             if f > 0.01:
-                draw_polyline(ad, spiral(cx, cy, f * CELL / 2))
+                for pts in fill_disc(cx, cy, f * CELL / 2):
+                    draw_polyline(ad, pts)
 
     ad.penup()
     ad.goto(0, 0)
