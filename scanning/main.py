@@ -2,7 +2,6 @@ from datetime import datetime
 from pathlib import Path
 import math
 import shlex
-import time
 from urllib.request import urlopen
 
 from tqdm import tqdm
@@ -57,18 +56,34 @@ def main():
 
     try:
         with camera_session(output_dir) as camera, tqdm(total=(steps + 1) ** 2, unit="img") as progress:
-            for row in range(steps + 1):
-                for col in range(steps + 1):
-                    x = round(OFFSET_MM[0] + col * PITCH_MM, 6)
-                    y = round(OFFSET_MM[1] + row * PITCH_MM, 6)
-                    move_mm(ad, x, y)
-                    time.sleep(0.0)
-                    image = output_dir / f"x{col:03d}_y{row:03d}.jpg"
-                    camera.capture(image)
-                    if not image.is_file() or image.stat().st_size == 0:
-                        raise RuntimeError(f"Camera did not save an image: {image}")
-                    progress.write(f"Captured ({x}, {y}) mm")
-                    progress.update()
+            tiles = [
+                (
+                    round(OFFSET_MM[0] + col * PITCH_MM, 6),
+                    round(OFFSET_MM[1] + row * PITCH_MM, 6),
+                    output_dir / f"x{col:03d}_y{row:03d}.jpg",
+                )
+                for row in range(steps + 1)
+                for col in range(steps + 1)
+            ]
+
+            def settle(x, y, image):
+                camera.await_frame(image)
+                if not image.is_file() or image.stat().st_size == 0:
+                    raise RuntimeError(f"Camera did not save an image: {image}")
+                progress.write(f"Captured ({x}, {y}) mm")
+                progress.update()
+
+            # Each frame encodes while the head moves to the next tile, so the
+            # per-tile cost is the longer of motion and capture, not their sum.
+            pending = tiles[0]
+            move_mm(ad, pending[0], pending[1])
+            camera.trigger(pending[2])
+            for x, y, image in tiles[1:]:
+                move_mm(ad, x, y)
+                settle(*pending)
+                camera.trigger(image)
+                pending = (x, y, image)
+            settle(*pending)
         move_mm(ad, 0, 0)
     finally:
         ad.disconnect()

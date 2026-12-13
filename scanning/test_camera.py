@@ -33,6 +33,26 @@ class CameraTests(unittest.TestCase):
         self.assertEqual(self.process.stdin.write.call_args_list, [call(b"\n")] * 2)
         self.assertEqual(self.process.stdin.flush.call_count, 2)
 
+    def test_pipelined_trigger_and_await_track_frames(self):
+        first, second = self.directory / "a.jpg", self.directory / "b.jpg"
+        self.capture.trigger(first)
+        self.capture.await_frame(first)
+        self.capture.trigger(second)
+        self.capture.await_frame(second)
+        self.assertEqual((first.read_bytes(), second.read_bytes()), (b"jpeg", b"jpeg"))
+        self.assertEqual(self.capture.frame_number, 2)
+
+    def test_second_trigger_before_await_is_rejected(self):
+        self.capture.trigger(self.directory / "a.jpg")
+        with self.assertRaisesRegex(RuntimeError, "await_frame"):
+            self.capture.trigger(self.directory / "b.jpg")
+        self.assertFalse((self.directory / "b.jpg").exists())
+
+    def test_await_without_matching_trigger_is_rejected(self):
+        self.capture.trigger(self.directory / "a.jpg")
+        with self.assertRaisesRegex(RuntimeError, "not"):
+            self.capture.await_frame(self.directory / "b.jpg")
+
     def test_existing_image_is_not_overwritten(self):
         image = self.directory / "existing.jpg"
         image.write_bytes(b"original")
