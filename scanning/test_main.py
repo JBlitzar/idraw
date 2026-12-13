@@ -19,6 +19,8 @@ class ScanTests(unittest.TestCase):
         self.events.attach_mock(self.ad.moveto, "move")
         self.events.attach_mock(self.ad.block, "block")
         self.camera = MagicMock(side_effect=self.save_image)
+        self.session = MagicMock()
+        self.session.return_value.__enter__.return_value.capture = self.camera
         self.sleep = MagicMock()
         self.events.attach_mock(self.sleep, "settle")
         self.events.attach_mock(self.camera, "capture")
@@ -26,7 +28,7 @@ class ScanTests(unittest.TestCase):
         patches = [
             patch.dict("sys.modules", {"pyaxidraw": module}),
             patch.object(scanner, "CAPTURES_DIR", self.output),
-            patch.object(scanner.subprocess, "run", self.camera),
+            patch.object(scanner, "camera_session", self.session),
             patch.object(scanner.time, "sleep", self.sleep),
             patch.object(scanner, "urlopen", self.ad.stop_stream),
             patch("builtins.print"),
@@ -35,15 +37,8 @@ class ScanTests(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
-    def save_image(self, command, *, check):
-        self.assertTrue(check)
-        self.assertEqual(command[:-2], [
-            "rpicam-still", "-n", "--immediate",
-            "--shutter", "16000", "--gain", "1", "--awbgains", "3,1.15",
-            "--sharpness", "0", "--contrast", "1.15", "--denoise", "cdn_hq",
-        ])
-        self.assertEqual(command[-2], "-o")
-        Path(command[-1]).write_bytes(b"test image")
+    def save_image(self, image):
+        image.write_bytes(b"test image")
 
     def test_full_grid_and_return(self):
         scanner.main()
@@ -64,11 +59,13 @@ class ScanTests(unittest.TestCase):
                 self.assertTrue(image.is_file())
                 expected.extend([
                     call.move(x, y), call.block(), call.settle(0.5),
-                    call.capture([*scanner.CAMERA_COMMAND, "-o", str(image)], check=True),
+                    call.capture(image),
                 ])
         self.assertEqual(self.events.mock_calls, expected + [call.move(0, 0), call.block()])
         self.assertEqual(self.ad.mock_calls[0], call.stop_stream("http://svc/camera/stop", timeout=15))
         self.ad.disconnect.assert_called_once_with()
+        self.session.assert_called_once_with(folder)
+        self.session.return_value.__exit__.assert_called_once()
 
     def test_safety_bounds(self):
         for x, y in [(0, 0), (100, 100), (0, 100), (100, 0)]:
@@ -87,10 +84,10 @@ class ScanTests(unittest.TestCase):
         self.ad.block.assert_not_called()
 
     def test_capture_failure_preserves_images_without_return(self):
-        def capture(command, *, check):
+        def capture(image):
             if self.camera.call_count == 3:
-                raise subprocess.CalledProcessError(1, command)
-            self.save_image(command, check=check)
+                raise subprocess.CalledProcessError(1, "rpicam-still")
+            self.save_image(image)
 
         self.camera.side_effect = capture
         with self.assertRaises(subprocess.CalledProcessError):
@@ -98,6 +95,7 @@ class ScanTests(unittest.TestCase):
         self.assertEqual(len(list(self.output.glob("*/*.jpg"))), 2)
         self.assertEqual(self.ad.moveto.call_args_list, [call(0, 0), call(1, 0), call(2, 0)])
         self.ad.disconnect.assert_called_once_with()
+        self.session.return_value.__exit__.assert_called_once()
 
     def test_motion_failure_stops_before_capture(self):
         self.ad.block.side_effect = RuntimeError("Motion failed")
@@ -113,13 +111,20 @@ class ScanTests(unittest.TestCase):
                 self.ad.reset_mock()
                 self.camera.reset_mock()
                 self.camera.side_effect = (
-                    lambda command, **kwargs: Path(command[-1]).touch()
+                    lambda image: image.touch()
                 ) if empty else None
                 with self.assertRaisesRegex(RuntimeError, "did not save an image"):
                     scanner.main()
                 self.ad.moveto.assert_called_once_with(0, 0)
                 self.camera.assert_called_once()
                 self.ad.disconnect.assert_called_once_with()
+
+    def test_camera_start_failure_never_moves(self):
+        self.session.return_value.__enter__.side_effect = RuntimeError("Camera failed")
+        with self.assertRaisesRegex(RuntimeError, "Camera failed"):
+            scanner.main()
+        self.ad.moveto.assert_not_called()
+        self.ad.disconnect.assert_called_once_with()
 
     def test_connection_failure_never_moves(self):
         self.ad.connect.return_value = False

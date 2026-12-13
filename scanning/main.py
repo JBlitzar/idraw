@@ -1,17 +1,13 @@
 from datetime import datetime
 from pathlib import Path
-import subprocess
 import time
 from urllib.request import urlopen
+
+from scanning.camera import camera_session
 
 
 CAPTURES_DIR = Path(__file__).resolve().parent / "captures"
 STOP_STREAM_URL = "http://svc/camera/stop"
-CAMERA_COMMAND = [
-    "rpicam-still", "-n", "--immediate",
-    "--shutter", "16000", "--gain", "1", "--awbgains", "3,1.15",
-    "--sharpness", "0", "--contrast", "1.15", "--denoise", "cdn_hq",
-]
 
 
 def move_mm(ad, x, y):
@@ -43,18 +39,16 @@ def main():
         raise RuntimeError("Could not connect to the plotter")
 
     try:
-        for y in range(11):
-            for x in range(11):
-                move_mm(ad, x, y)
-                time.sleep(0.5)
-                image = output_dir / f"x{x:03d}_y{y:03d}.jpg"
-                subprocess.run(
-                    [*CAMERA_COMMAND, "-o", str(image)],
-                    check=True,
-                )
-                if not image.is_file() or image.stat().st_size == 0:
-                    raise RuntimeError(f"Camera did not save an image: {image}")
-                print(f"Captured ({x}, {y}) mm", flush=True)
+        with camera_session(output_dir) as camera:
+            for y in range(11):
+                for x in range(11):
+                    move_mm(ad, x, y)
+                    time.sleep(0.5)
+                    image = output_dir / f"x{x:03d}_y{y:03d}.jpg"
+                    camera.capture(image)
+                    if not image.is_file() or image.stat().st_size == 0:
+                        raise RuntimeError(f"Camera did not save an image: {image}")
+                    print(f"Captured ({x}, {y}) mm", flush=True)
         move_mm(ad, 0, 0)
     finally:
         ad.disconnect()
