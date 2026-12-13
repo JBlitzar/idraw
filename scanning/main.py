@@ -10,9 +10,9 @@ from tqdm import tqdm
 from scanning.camera import camera_session
 
 
-GRID_SIZE_MM = 20
-PITCH_MM = 0.5
-OFFSET_MM = (0,0)
+GRID_SIZE_MM = 5
+PITCH_MM = 0.7
+OFFSET_MM = (1.30,0)
 
 STAGING_DIR = Path(__file__).resolve().parent / "staging"
 CAPTURES_DIR = Path(__file__).resolve().parent / "captures"
@@ -62,7 +62,7 @@ def main():
                     x = round(OFFSET_MM[0] + col * PITCH_MM, 6)
                     y = round(OFFSET_MM[1] + row * PITCH_MM, 6)
                     move_mm(ad, x, y)
-                    time.sleep(0.5)
+                    time.sleep(0.1)
                     image = output_dir / f"x{col:03d}_y{row:03d}.jpg"
                     camera.capture(image)
                     if not image.is_file() or image.stat().st_size == 0:
