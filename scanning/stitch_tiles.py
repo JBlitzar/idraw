@@ -70,7 +70,8 @@ def find_lens(paths):
 
 def load_crops(paths, lens):
     cx, cy, radius = lens
-    return parallel(lambda p: read_image(p)[cy - radius:cy + radius, cx - radius:cx + radius], paths, "Load tiles")
+    # copy() releases the decoded full frame; a view would pin all 4608x2592 of it.
+    return parallel(lambda p: read_image(p)[cy - radius:cy + radius, cx - radius:cx + radius].copy(), paths, "Load tiles")
 
 
 def flat_field(crops, radius):
@@ -96,17 +97,18 @@ def correct(crops, flat):
 def matching_images(tiles, radius):
     sigma = radius / 16
     size = (2 * radius, 2 * radius)
+    images = np.empty((len(tiles), *size), np.float32)
 
-    def highpass(tile):
-        gray = cv2.cvtColor(tile, cv2.COLOR_BGR2GRAY)
+    def highpass(k):
+        gray = cv2.cvtColor(tiles[k], cv2.COLOR_BGR2GRAY)
         # The background blur is wide, so computing it at quarter resolution loses nothing.
         small = cv2.resize(gray, None, fx=0.25, fy=0.25, interpolation=cv2.INTER_AREA)
         background = cv2.resize(cv2.GaussianBlur(small, (0, 0), sigma / 4), size, interpolation=cv2.INTER_LINEAR)
-        return gray - background
+        images[k] = gray - background
 
-    images = parallel(highpass, tiles, "High-pass")
+    parallel(highpass, range(len(tiles)), "High-pass")
     # Hot pixels and lens dust sit still on the sensor; the median keeps only them.
-    static = np.median(np.stack(sample(images)), axis=0)
+    images -= np.median(images[sample(range(len(tiles)))], axis=0)
     rim = np.clip((radius - distance_from_center(2 * radius)) / (TAPER_WIDTH * radius), 0, 1)
-    taper = (0.5 - 0.5 * np.cos(np.pi * rim)).astype(np.float32)
-    return parallel(lambda image: (image - static) * taper, images, "Mask")
+    images *= (0.5 - 0.5 * np.cos(np.pi * rim)).astype(np.float32)
+    return images

@@ -88,8 +88,8 @@ How it works:
   tile. Tiles with no good matches fall back to that model.
 - Tiles are blended with weights that fall off toward the lens edge.
 
-Per-tile work runs on all cores. A 41x41 run takes about 45 s and peaks
-near 30 GB of RAM.
+Per-tile work runs on all cores. A 41x41 run takes about 35 s and peaks
+near 24 GB of RAM.
 
 Constraints: the grid needs at least 3 columns. Neighbors need over 30%
 overlap, and a step of at least 30% of the lens radius. In
