@@ -1,5 +1,8 @@
 import argparse
 from pathlib import Path
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
 
 import cv2
 import numpy as np
@@ -9,11 +12,28 @@ from scanning.stitch_render import camera_to_mosaic, composite, debug_image, lar
 from scanning.stitch_solve import grid_edges, solve
 from scanning.stitch_tiles import correct, find_lens, find_tiles, flat_field, load_crops, matching_images
 
-JPEG_QUALITY = 95
+JXL_DISTANCE = 1.0  # libjxl's "visually lossless" default
+
+
+def find_encoder():
+    encoder = shutil.which("cjxl")
+    if encoder is None:
+        raise RuntimeError("cjxl not found; install it with: brew install jpeg-xl")
+    return encoder
+
+
+def write_jxl(encoder, path, image):
+    """OpenCV's pip build has no JPEG XL writer, so encode through a temporary PPM."""
+    with TemporaryDirectory(dir=path.parent) as temporary:
+        source = Path(temporary) / "image.ppm"
+        if not cv2.imwrite(str(source), image):
+            raise RuntimeError(f"Could not write {source}")
+        subprocess.run([encoder, str(source), str(path), "-d", str(JXL_DISTANCE), "--quiet"], check=True)
 
 
 def stitch(run, pitch_mm):
     cols, rows, paths = find_tiles(run)
+    encoder = find_encoder()
     print(f"{cols}x{rows} tiles in {run}", flush=True)
     lens = find_lens(paths)
     radius = lens[2]
@@ -37,9 +57,8 @@ def stitch(run, pitch_mm):
     debug = debug_image(mosaic, edges, fit, centers, radius, crop)
     x0, y0, x1, y1 = crop
     print("Writing images...", flush=True)
-    for name, image in [("stitched.jpg", mosaic[y0:y1, x0:x1]), ("stitched_debug.jpg", debug)]:
-        if not cv2.imwrite(str(run / name), image, [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY]):
-            raise RuntimeError(f"Could not write {run / name}")
+    for name, image in [("stitched.jxl", mosaic[y0:y1, x0:x1]), ("stitched_debug.jxl", debug)]:
+        write_jxl(encoder, run / name, image)
     report(fit, transform, pitch_mm, edges, (x1 - x0, y1 - y0))
     return fit
 
@@ -61,7 +80,7 @@ def report(fit, transform, pitch_mm, edges, size):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Stitch a scan run into stitched.jpg and stitched_debug.jpg.")
+    parser = argparse.ArgumentParser(description="Stitch a scan run into stitched.jxl and stitched_debug.jxl.")
     parser.add_argument("run", type=Path, help="Capture folder with x###_y###.jpg tiles")
     parser.add_argument("--pitch", type=float, required=True, help="Grid pitch in mm (PITCH_MM of the scan)")
     args = parser.parse_args()

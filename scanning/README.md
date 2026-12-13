@@ -58,6 +58,12 @@ Check microscope focus on hardware; the motion-settling delay is uncalibrated.
 
 ## Stitching
 
+Output is JPEG XL (visually lossless), encoded with `cjxl`:
+
+```bash
+brew install jpeg-xl
+```
+
 From the repository root on the Mac, pass the run folder and the scan's
 `PITCH_MM`:
 
@@ -65,8 +71,8 @@ From the repository root on the Mac, pass the run folder and the scan's
 uv run -m scanning.stitch scanning/captures/20261212_182651_662905 --pitch 0.5
 ```
 
-It writes `stitched.jpg` (oriented so plotter +X is right and +Y is down,
-cropped to the largest fully covered rectangle) and `stitched_debug.jpg`
+It writes `stitched.jxl` (oriented so plotter +X is right and +Y is down,
+cropped to the largest fully covered rectangle) and `stitched_debug.jxl`
 into the run folder, and prints the fitted scale, camera rotation, skew,
 row-start offset, and slop.
 
@@ -87,7 +93,7 @@ near 30 GB of RAM.
 
 Constraints: the grid needs at least 3 columns. Neighbors need over 30%
 overlap, and a step of at least 30% of the lens radius. In
-`stitched_debug.jpg`, green links are matches used in the fit, red links are
+`stitched_debug.jxl`, green links are matches used in the fit, red links are
 rejected matches, and gray links had no match.
 
 ## Tests without hardware

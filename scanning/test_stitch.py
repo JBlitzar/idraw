@@ -73,8 +73,9 @@ class StitchTests(unittest.TestCase):
         encoded = math.degrees(math.atan2(*-np.mean(steps, axis=0)[::-1]))
         self.assertAlmostEqual(encoded, 92, delta=0.5)
         self.assertAlmostEqual(math.degrees(math.atan2(*fit.step_x[::-1])), encoded, delta=0.1)
-        self.assertGreater(cv2.imread(str(self.run_dir / "stitched.jpg")).shape[0], 2 * LENS_RADIUS)
-        self.assertTrue((self.run_dir / "stitched_debug.jpg").is_file())
+        for name in ["stitched.jxl", "stitched_debug.jxl"]:
+            self.assertGreater((self.run_dir / name).stat().st_size, 0)
+        self.assertEqual(list(self.run_dir.glob("tmp*")), [])
 
     def test_low_overlap_is_rejected(self):
         write_run(self.run_dir, np.random.default_rng(2), pitch=205)
