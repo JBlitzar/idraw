@@ -1,7 +1,7 @@
 # PCB captures
 
 Capture a square grid with the iDraw and a Pi camera attached to a
-pocket microscope. Stitching is not implemented.
+pocket microscope, then stitch it on the Mac.
 
 ## Getting started
 
@@ -56,8 +56,42 @@ aborts the scan. The camera process is stopped when the scan ends or fails.
 Camera focus is locked with `--autofocus-mode manual --lens-position 0`.
 Check microscope focus on hardware; the motion-settling delay is uncalibrated.
 
+## Stitching
+
+From the repository root on the Mac, pass the run folder and the scan's
+`PITCH_MM`:
+
+```bash
+uv run -m scanning.stitch scanning/captures/20261212_182651_662905 --pitch 0.5
+```
+
+It writes `stitched.jpg` (oriented so plotter +X is right and +Y is down,
+cropped to the largest fully covered rectangle) and `stitched_debug.jpg`
+into the run folder, and prints the fitted scale, camera rotation, skew,
+row-start offset, and slop.
+
+How it works:
+- The usable lens circle is found from the median of up to 101 evenly spaced
+  frames. Each tile is divided by a smoothed median frame (flat-field).
+- Neighbors are matched by phase correlation. Matches must land near the
+  predicted shift. Vertical matches between two rows must agree on one row
+  offset, or that row link is dropped.
+- One weighted least-squares fit gives the global grid step (rotation, scale,
+  skew), an offset for each row, the offset of each row's first tile (the
+  scan approaches column 0 from the opposite direction), and a small slop per
+  tile. Tiles with no good matches fall back to that model.
+- Tiles are blended with weights that fall off toward the lens edge.
+
+Per-tile work runs on all cores. A 41x41 run takes about 45 s and peaks
+near 30 GB of RAM.
+
+Constraints: the grid needs at least 3 columns. Neighbors need over 30%
+overlap, and a step of at least 30% of the lens radius. In
+`stitched_debug.jpg`, green links are matches used in the fit, red links are
+rejected matches, and gray links had no match.
+
 ## Tests without hardware
 
 ```bash
-uv run --no-sync -m unittest scanning.test_main scanning.test_camera
+uv run --no-sync -m unittest scanning.test_main scanning.test_camera scanning.test_stitch
 ```
