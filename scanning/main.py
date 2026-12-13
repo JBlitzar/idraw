@@ -11,7 +11,7 @@ from scanning.camera import camera_session
 
 
 GRID_SIZE_MM = 5
-PITCH_MM = 0.7
+PITCH_MM = 0.5
 OFFSET_MM = (1.30,0)
 
 STAGING_DIR = Path(__file__).resolve().parent / "staging"
