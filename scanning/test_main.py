@@ -49,6 +49,8 @@ class ScanTests(unittest.TestCase):
         scanner.main()
         self.assertEqual(self.ad.options.units, 2)
         self.assertEqual(self.ad.options.model, 2)
+        self.assertEqual(self.ad.options.speed_penup, 10)
+        self.assertEqual(self.ad.options.accel, 10)
         self.assertIs(self.ad.errors.connect, True)
         self.assertIs(self.ad.errors.button, True)
         self.assertIs(self.ad.errors.disconnect, True)

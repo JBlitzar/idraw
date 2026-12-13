@@ -20,7 +20,8 @@ uv run -m scanning.main
 ```
 
 The script captures 121 JPEGs at integer coordinates from 0 through 10 mm
-on each axis, scanning each row left-to-right. It waits for motion completion,
+on each axis, scanning each row left-to-right. Moves run at 10% speed and
+10% acceleration (AxiDraw defaults: 75%). It waits for motion completion,
 then settles for 0.5 seconds before each capture.
 Images are saved in a new `scanning/captures/<timestamp>/` folder, named
 `x000_y000.jpg` through `x010_y010.jpg`. Coordinates describe capture centers,

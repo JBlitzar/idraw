@@ -34,6 +34,8 @@ def main():
     ad.interactive()
     ad.options.model = 2
     ad.options.units = 2  # AxiDraw's millimeter unit selector.
+    ad.options.speed_penup = 10
+    ad.options.accel = 10
     ad.errors.connect = True
     ad.errors.button = True
     ad.errors.disconnect = True
