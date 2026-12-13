@@ -10,6 +10,8 @@ on PATH. Both the plotter and camera must be connected locally.
 Manually place the head at its normal top-left origin and align the camera
 with the scan's starting point. Positive X moves right; positive Y moves down.
 There is no automatic homing.
+The script first stops the labnet live stream (`http://svc/camera/stop`),
+which would otherwise hold the camera. It aborts if that request fails.
 
 From the repository root:
 

@@ -28,6 +28,7 @@ class ScanTests(unittest.TestCase):
             patch.object(scanner, "CAPTURES_DIR", self.output),
             patch.object(scanner.subprocess, "run", self.camera),
             patch.object(scanner.time, "sleep", self.sleep),
+            patch.object(scanner, "urlopen", self.ad.stop_stream),
             patch("builtins.print"),
         ]
         for patcher in patches:
@@ -64,6 +65,7 @@ class ScanTests(unittest.TestCase):
                     call.capture([*scanner.CAMERA_COMMAND, "-o", str(image)], check=True),
                 ])
         self.assertEqual(self.events.mock_calls, expected + [call.move(0, 0), call.block()])
+        self.assertEqual(self.ad.mock_calls[0], call.stop_stream("http://svc/camera/stop", timeout=15))
         self.ad.disconnect.assert_called_once_with()
 
     def test_safety_bounds(self):
@@ -123,6 +125,14 @@ class ScanTests(unittest.TestCase):
             scanner.main()
         self.ad.moveto.assert_not_called()
         self.camera.assert_not_called()
+
+    def test_stream_stop_failure_stops_before_hardware(self):
+        self.ad.stop_stream.side_effect = OSError("gateway down")
+        with self.assertRaises(OSError):
+            scanner.main()
+        self.ad.connect.assert_not_called()
+        self.camera.assert_not_called()
+        self.assertEqual(list(self.output.iterdir()), [])
 
     def test_existing_run_is_not_overwritten(self):
         with patch.object(scanner, "datetime") as clock:

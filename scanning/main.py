@@ -2,9 +2,11 @@ from datetime import datetime
 from pathlib import Path
 import subprocess
 import time
+from urllib.request import urlopen
 
 
 CAPTURES_DIR = Path(__file__).resolve().parent / "captures"
+STOP_STREAM_URL = "http://svc/camera/stop"
 CAMERA_COMMAND = [
     "rpicam-still", "-n", "--immediate",
     "--shutter", "16000", "--gain", "1", "--awbgains", "3,1.15",
@@ -21,6 +23,8 @@ def move_mm(ad, x, y):
 
 def main():
     from pyaxidraw import axidraw
+
+    urlopen(STOP_STREAM_URL, timeout=15).close()
 
     output_dir = CAPTURES_DIR / datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     output_dir.mkdir(parents=True)
