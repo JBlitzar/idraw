@@ -47,8 +47,8 @@ def main():
     ad.interactive()
     ad.options.model = 2
     ad.options.units = 2  # AxiDraw's millimeter unit selector.
-    ad.options.speed_penup = 10
-    ad.options.accel = 10
+    ad.options.speed_penup = 20
+    ad.options.accel = 20
     ad.errors.connect = True
     ad.errors.button = True
     ad.errors.disconnect = True
@@ -62,7 +62,7 @@ def main():
                     x = round(OFFSET_MM[0] + col * PITCH_MM, 6)
                     y = round(OFFSET_MM[1] + row * PITCH_MM, 6)
                     move_mm(ad, x, y)
-                    time.sleep(0.1)
+                    time.sleep(0.0)
                     image = output_dir / f"x{col:03d}_y{row:03d}.jpg"
                     camera.capture(image)
                     if not image.is_file() or image.stat().st_size == 0:
