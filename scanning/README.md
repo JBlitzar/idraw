@@ -21,8 +21,9 @@ uv run -m scanning.main
 
 Set `GRID_SIZE_MM` and `PITCH_MM` at the top of `main.py`; the grid size must be
 a multiple of the pitch. The scan includes both grid edges and runs each row
-left-to-right, rows top-to-bottom. Move speed and acceleration are set at the
-top of `main.py`.
+left-to-right, rows top-to-bottom. Moves run at 10% speed and
+10% acceleration (AxiDraw defaults: 75%). It waits for motion completion,
+then settles for 0.5 seconds before each capture.
 `OFFSET_MM` shifts the grid's top-left corner; the head returns to (0, 0)
 after a successful scan.
 Images are staged in a new `scanning/staging/<timestamp>/` folder, named
@@ -49,14 +50,11 @@ Camera settings:
 `--shutter 16000 --gain 1 --awbgains 3,1.15 --sharpness 0 --contrast 1.15 --denoise cdn_hq`.
 One camera process stays open for the scan, with a single 3-second warm-up.
 Captures use zero-shutter-lag mode for temporal denoising, 4608 × 2592
-output, and JPEG quality 97. Each frame is triggered on arrival and
-collected after the move to the next tile, so JPEG encoding overlaps motion;
-a camera exit or 10-second capture timeout aborts the scan. The camera
-process is stopped when the scan ends or fails.
+output, and JPEG quality 97. Each capture waits for the JPEG to finish
+saving before the next move; a camera exit or 10-second capture timeout
+aborts the scan. The camera process is stopped when the scan ends or fails.
 Camera focus is locked with `--autofocus-mode manual --lens-position 0`.
-Check microscope focus on hardware. The captured frame comes from the
-zero-shutter-lag buffer at trigger time, so after changing motion speed,
-check tiles for motion blur before trusting a run.
+Check microscope focus on hardware; the motion-settling delay is uncalibrated.
 
 ## Stitching
 

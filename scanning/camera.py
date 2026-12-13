@@ -21,26 +21,13 @@ class Camera:
         self.directory = directory
         self.latest = directory / "latest.jpg"
         self.frame_number = 0
-        self.pending = None  # destination path of the requested-but-uncollected frame
 
-    def trigger(self, image):
-        """Request a frame and return immediately; collect it later with await_frame.
-
-        The ZSL buffer holds a frame taken while the head was stationary, so the
-        plotter may move between trigger and await_frame without blurring it.
-        """
-        if self.pending is not None:
-            raise RuntimeError("A frame is already pending; call await_frame first")
+    def capture(self, image):
         if image.exists():
             raise FileExistsError(image)
+        frame = self.directory / f"frame{self.frame_number:06d}.jpg"
         self.process.stdin.write(b"\n")
         self.process.stdin.flush()
-        self.pending = image
-
-    def await_frame(self, image):
-        if image != self.pending:
-            raise RuntimeError(f"Waiting on {self.pending}, not {image}")
-        frame = self.directory / f"frame{self.frame_number:06d}.jpg"
         deadline = time.monotonic() + 10
         while True:
             if self.process.poll() is not None:
@@ -52,15 +39,10 @@ class Camera:
                 self.latest.unlink()
                 frame.replace(image)
                 self.frame_number += 1
-                self.pending = None
                 return
             if time.monotonic() >= deadline:
                 raise TimeoutError(f"Camera did not save an image: {image}")
             time.sleep(0.02)
-
-    def capture(self, image):
-        self.trigger(image)
-        self.await_frame(image)
 
 
 @contextmanager
