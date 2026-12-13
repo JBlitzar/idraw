@@ -2,6 +2,7 @@ from datetime import datetime
 from pathlib import Path
 import math
 import shlex
+import time
 from urllib.request import urlopen
 
 from tqdm import tqdm
@@ -16,6 +17,7 @@ OFFSET_MM = (33,0)
 STAGING_DIR = Path(__file__).resolve().parent / "staging"
 CAPTURES_DIR = Path(__file__).resolve().parent / "captures"
 STOP_STREAM_URL = "http://svc/camera/stop"
+TRIGGER_DWELL_S = 0.1  # the frame is still being exposed after the keypress; leaving early smears it
 
 
 def move_mm(ad, x, y):
@@ -73,16 +75,23 @@ def main():
                 progress.write(f"Captured ({x}, {y}) mm")
                 progress.update()
 
+            def grab(x, y, image):
+                camera.trigger(image)
+                # The frame is still being exposed after the keypress, so the
+                # head must hold still briefly; the encode finishes during the
+                # next move.
+                time.sleep(TRIGGER_DWELL_S)
+
             # Each frame encodes while the head moves to the next tile, so the
             # per-tile cost is the longer of motion and capture, not their sum.
             pending = tiles[0]
             move_mm(ad, pending[0], pending[1])
-            camera.trigger(pending[2])
-            for x, y, image in tiles[1:]:
-                move_mm(ad, x, y)
+            grab(*pending)
+            for tile in tiles[1:]:
+                move_mm(ad, tile[0], tile[1])
                 settle(*pending)
-                camera.trigger(image)
-                pending = (x, y, image)
+                grab(*tile)
+                pending = tile
             settle(*pending)
         move_mm(ad, 0, 0)
     finally:
