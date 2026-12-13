@@ -67,6 +67,25 @@ class ScanTests(unittest.TestCase):
         self.session.assert_called_once_with(folder)
         self.session.return_value.__exit__.assert_called_once()
 
+    def test_grid_size_and_pitch(self):
+        with patch.object(scanner, "GRID_SIZE_MM", 1), patch.object(scanner, "PITCH_MM", 0.5):
+            scanner.main()
+        moves = [c.args for c in self.ad.moveto.call_args_list]
+        self.assertEqual(moves, [
+            (0, 0), (0.5, 0), (1, 0), (0, 0.5), (0.5, 0.5), (1, 0.5),
+            (0, 1), (0.5, 1), (1, 1), (0, 0),
+        ])
+        names = sorted(p.name for p in self.output.glob("*/*.jpg"))
+        self.assertEqual(names, [f"x{c:03d}_y{r:03d}.jpg" for c in range(3) for r in range(3)])
+
+    def test_grid_not_multiple_of_pitch_stops_first(self):
+        for pitch in [0.3, 0, -1]:
+            with self.subTest(pitch=pitch), patch.object(scanner, "PITCH_MM", pitch):
+                with self.assertRaisesRegex(ValueError, "multiple of PITCH_MM"):
+                    scanner.main()
+        self.ad.stop_stream.assert_not_called()
+        self.ad.connect.assert_not_called()
+
     def test_safety_bounds(self):
         for x, y in [(0, 0), (100, 100), (0, 100), (100, 0)]:
             with self.subTest(x=x, y=y):

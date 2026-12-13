@@ -1,6 +1,6 @@
 # PCB captures
 
-Capture a 10 × 10 mm square with the iDraw and a Pi camera attached to a
+Capture a square grid (default 10 × 10 mm at 1 mm pitch) with the iDraw and a Pi camera attached to a
 pocket microscope. Stitching is not implemented.
 
 ## Getting started
@@ -19,13 +19,15 @@ From the repository root:
 uv run -m scanning.main
 ```
 
-The script captures 121 JPEGs at integer coordinates from 0 through 10 mm
+Set `GRID_SIZE_MM` and `PITCH_MM` at the top of `main.py`; the grid size must be
+a multiple of the pitch. The default captures 121 JPEGs from 0 through 10 mm
 on each axis, scanning each row left-to-right. Moves run at 10% speed and
 10% acceleration (AxiDraw defaults: 75%). It waits for motion completion,
 then settles for 0.5 seconds before each capture.
 Images are saved in a new `scanning/captures/<timestamp>/` folder, named
-`x000_y000.jpg` through `x010_y010.jpg`. Coordinates describe capture centers,
-not the camera's field of view.
+`x000_y000.jpg` through `x010_y010.jpg` by grid index; position in mm is
+index × `PITCH_MM`. Positions describe capture centers, not the camera's
+field of view.
 
 Copy captures from the Pi to this repo on the Mac (from the repository root):
 
