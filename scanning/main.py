@@ -1,6 +1,7 @@
 from datetime import datetime
 from pathlib import Path
 import math
+import shlex
 import time
 from urllib.request import urlopen
 
@@ -11,6 +12,7 @@ GRID_SIZE_MM = 5
 PITCH_MM = 0.5
 OFFSET_MM = (1,4)
 
+STAGING_DIR = Path(__file__).resolve().parent / "staging"
 CAPTURES_DIR = Path(__file__).resolve().parent / "captures"
 STOP_STREAM_URL = "http://svc/camera/stop"
 
@@ -18,7 +20,7 @@ STOP_STREAM_URL = "http://svc/camera/stop"
 def move_mm(ad, x, y):
     if not (0 <= x <= 100 and 0 <= y <= 100):
         raise ValueError(f"Move outside 0–100 mm safety bounds: ({x}, {y})")
-    ad.moveto(x + OFFSET_MM[0], y + OFFSET_MM[1])
+    ad.moveto(x, y)
     ad.block()
 
 
@@ -35,7 +37,7 @@ def main():
     steps = grid_steps()
     urlopen(STOP_STREAM_URL, timeout=15).close()
 
-    output_dir = CAPTURES_DIR / datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    output_dir = STAGING_DIR / datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     output_dir.mkdir(parents=True)
     print(f"Saving captures to {output_dir}", flush=True)
 
@@ -55,7 +57,8 @@ def main():
         with camera_session(output_dir) as camera:
             for row in range(steps + 1):
                 for col in range(steps + 1):
-                    x, y = round(col * PITCH_MM, 6), round(row * PITCH_MM, 6)
+                    x = round(OFFSET_MM[0] + col * PITCH_MM, 6)
+                    y = round(OFFSET_MM[1] + row * PITCH_MM, 6)
                     move_mm(ad, x, y)
                     time.sleep(0.5)
                     image = output_dir / f"x{col:03d}_y{row:03d}.jpg"
@@ -66,6 +69,9 @@ def main():
         move_mm(ad, 0, 0)
     finally:
         ad.disconnect()
+
+    keep = f"mkdir -p {shlex.quote(str(CAPTURES_DIR))} && mv {shlex.quote(str(output_dir))} {shlex.quote(str(CAPTURES_DIR))}/"
+    print(f"Scan staged. To keep it:\n{keep}", flush=True)
 
 
 if __name__ == "__main__":

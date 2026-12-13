@@ -12,7 +12,9 @@ class ScanTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.output = Path(self.temp.name)
+        self.output = Path(self.temp.name) / "staging"
+        self.kept = Path(self.temp.name) / "captures"
+        self.output.mkdir()
         self.ad = MagicMock()
         self.ad.connect.return_value = True
         self.events = MagicMock()
@@ -22,16 +24,21 @@ class ScanTests(unittest.TestCase):
         self.session = MagicMock()
         self.session.return_value.__enter__.return_value.capture = self.camera
         self.sleep = MagicMock()
+        self.print = MagicMock()
         self.events.attach_mock(self.sleep, "settle")
         self.events.attach_mock(self.camera, "capture")
         module = SimpleNamespace(axidraw=SimpleNamespace(AxiDraw=lambda: self.ad))
         patches = [
             patch.dict("sys.modules", {"pyaxidraw": module}),
-            patch.object(scanner, "CAPTURES_DIR", self.output),
+            patch.object(scanner, "STAGING_DIR", self.output),
+            patch.object(scanner, "CAPTURES_DIR", self.kept),
+            patch.object(scanner, "GRID_SIZE_MM", 10),
+            patch.object(scanner, "PITCH_MM", 1),
+            patch.object(scanner, "OFFSET_MM", (0, 0)),
             patch.object(scanner, "camera_session", self.session),
             patch.object(scanner.time, "sleep", self.sleep),
             patch.object(scanner, "urlopen", self.ad.stop_stream),
-            patch("builtins.print"),
+            patch("builtins.print", self.print),
         ]
         for patcher in patches:
             patcher.start()
@@ -77,6 +84,33 @@ class ScanTests(unittest.TestCase):
         ])
         names = sorted(p.name for p in self.output.glob("*/*.jpg"))
         self.assertEqual(names, [f"x{c:03d}_y{r:03d}.jpg" for c in range(3) for r in range(3)])
+
+    def test_offset_moves_are_guarded_and_return_to_origin(self):
+        with patch.object(scanner, "GRID_SIZE_MM", 1), patch.object(scanner, "OFFSET_MM", (1, 4)):
+            scanner.main()
+        moves = [c.args for c in self.ad.moveto.call_args_list]
+        self.assertEqual(moves, [(1, 4), (2, 4), (1, 5), (2, 5), (0, 0)])
+        self.ad.reset_mock()
+        with patch.object(scanner, "OFFSET_MM", (95, 0)), self.assertRaises(ValueError):
+            scanner.main()
+        self.assertEqual(self.ad.moveto.call_args_list[-1], call(100, 0))
+
+    def test_keep_command_moves_staged_run_into_captures(self):
+        self.kept.mkdir()
+        (self.kept / "older").mkdir()
+        scanner.main()
+        staged = next(self.output.iterdir())
+        keep = self.print.call_args_list[-1].args[0].splitlines()[-1]
+        subprocess.run(keep, shell=True, check=True)
+        self.assertFalse(staged.exists())
+        self.assertEqual(len(list((self.kept / staged.name).glob("*.jpg"))), 121)
+        self.assertTrue((self.kept / "older").is_dir())
+
+    def test_failed_scan_prints_no_keep_command(self):
+        self.ad.block.side_effect = RuntimeError("Motion failed")
+        with self.assertRaises(RuntimeError):
+            scanner.main()
+        self.assertNotIn("To keep it", str(self.print.call_args_list))
 
     def test_grid_not_multiple_of_pitch_stops_first(self):
         for pitch in [0.3, 0, -1]:
