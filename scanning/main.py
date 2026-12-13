@@ -10,7 +10,7 @@ from tqdm import tqdm
 from scanning.camera import camera_session
 
 
-GRID_SIZE_MM = 20
+GRID_SIZE_MM = 10
 PITCH_MM = 0.5
 OFFSET_MM = (33,0)
 

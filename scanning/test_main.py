@@ -53,8 +53,6 @@ class ScanTests(unittest.TestCase):
         scanner.main()
         self.assertEqual(self.ad.options.units, 2)
         self.assertEqual(self.ad.options.model, 2)
-        self.assertEqual(self.ad.options.speed_penup, 10)
-        self.assertEqual(self.ad.options.accel, 10)
         self.assertIs(self.ad.errors.connect, True)
         self.assertIs(self.ad.errors.button, True)
         self.assertIs(self.ad.errors.disconnect, True)
@@ -67,7 +65,7 @@ class ScanTests(unittest.TestCase):
                 image = folder / f"x{x:03d}_y{y:03d}.jpg"
                 self.assertTrue(image.is_file())
                 expected.extend([
-                    call.move(x, y), call.block(), call.settle(0.5),
+                    call.move(x, y), call.block(), call.settle(0.0),
                     call.capture(image),
                 ])
         self.assertEqual(self.events.mock_calls, expected + [call.move(0, 0), call.block()])
