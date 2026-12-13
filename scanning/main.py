@@ -5,6 +5,8 @@ import shlex
 import time
 from urllib.request import urlopen
 
+from tqdm import tqdm
+
 from scanning.camera import camera_session
 
 
@@ -54,7 +56,7 @@ def main():
         raise RuntimeError("Could not connect to the plotter")
 
     try:
-        with camera_session(output_dir) as camera:
+        with camera_session(output_dir) as camera, tqdm(total=(steps + 1) ** 2, unit="img") as progress:
             for row in range(steps + 1):
                 for col in range(steps + 1):
                     x = round(OFFSET_MM[0] + col * PITCH_MM, 6)
@@ -65,7 +67,8 @@ def main():
                     camera.capture(image)
                     if not image.is_file() or image.stat().st_size == 0:
                         raise RuntimeError(f"Camera did not save an image: {image}")
-                    print(f"Captured ({x}, {y}) mm", flush=True)
+                    progress.write(f"Captured ({x}, {y}) mm")
+                    progress.update()
         move_mm(ad, 0, 0)
     finally:
         ad.disconnect()

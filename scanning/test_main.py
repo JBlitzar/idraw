@@ -25,6 +25,7 @@ class ScanTests(unittest.TestCase):
         self.session.return_value.__enter__.return_value.capture = self.camera
         self.sleep = MagicMock()
         self.print = MagicMock()
+        self.progress = MagicMock()
         self.events.attach_mock(self.sleep, "settle")
         self.events.attach_mock(self.camera, "capture")
         module = SimpleNamespace(axidraw=SimpleNamespace(AxiDraw=lambda: self.ad))
@@ -39,6 +40,7 @@ class ScanTests(unittest.TestCase):
             patch.object(scanner.time, "sleep", self.sleep),
             patch.object(scanner, "urlopen", self.ad.stop_stream),
             patch("builtins.print", self.print),
+            patch.object(scanner, "tqdm", self.progress),
         ]
         for patcher in patches:
             patcher.start()
@@ -73,6 +75,8 @@ class ScanTests(unittest.TestCase):
         self.ad.disconnect.assert_called_once_with()
         self.session.assert_called_once_with(folder)
         self.session.return_value.__exit__.assert_called_once()
+        self.progress.assert_called_once_with(total=121, unit="img")
+        self.assertEqual(self.progress.return_value.__enter__.return_value.update.call_count, 121)
 
     def test_grid_size_and_pitch(self):
         with patch.object(scanner, "GRID_SIZE_MM", 1), patch.object(scanner, "PITCH_MM", 0.5):
