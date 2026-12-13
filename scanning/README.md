@@ -1,0 +1,42 @@
+# PCB captures
+
+Capture a 10 × 10 mm square with the iDraw and a Pi camera attached to a
+pocket microscope. Stitching is not implemented.
+
+## Getting started
+
+On the Pi, use an environment with `pyaxidraw` installed and `rpicam-still`
+on PATH. Both the plotter and camera must be connected locally.
+Manually place the head at its normal top-left origin and align the camera
+with the scan's starting point. Positive X moves right; positive Y moves down.
+There is no automatic homing.
+
+From the repository root:
+
+```bash
+uv run -m scanning.main
+```
+
+The script captures 121 JPEGs at integer coordinates from 0 through 10 mm
+on each axis, scanning each row left-to-right. It waits for motion completion,
+then settles for 0.5 seconds before each capture.
+Images are saved in a new `scanning/captures/<timestamp>/` folder, named
+`x000_y000.jpg` through `x010_y010.jpg`. Coordinates describe capture centers,
+not the camera's field of view.
+
+Every move, including the successful return to origin, must stay within
+0–100 mm on both axes. This is a software coordinate guard, not a physical
+limit switch; correct initial positioning is required.
+On an error, the script stops without returning and preserves saved images.
+Reposition at the origin before another run after an interrupted scan.
+
+Camera settings:
+`--shutter 16000 --gain 1 --awbgains 3,1.15 --sharpness 0 --contrast 1.15 --denoise cdn_hq`.
+Each capture uses `rpicam-still -n --immediate` with these settings.
+Check focus and sharpness on hardware; the settling delay is uncalibrated.
+
+## Tests without hardware
+
+```bash
+uv run --no-sync -m unittest scanning.test_main
+```

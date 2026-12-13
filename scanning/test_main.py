@@ -1,0 +1,141 @@
+from pathlib import Path
+import subprocess
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import MagicMock, call, patch
+
+from scanning import main as scanner
+
+
+class ScanTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.output = Path(self.temp.name)
+        self.ad = MagicMock()
+        self.ad.connect.return_value = True
+        self.events = MagicMock()
+        self.events.attach_mock(self.ad.moveto, "move")
+        self.events.attach_mock(self.ad.block, "block")
+        self.camera = MagicMock(side_effect=self.save_image)
+        self.sleep = MagicMock()
+        self.events.attach_mock(self.sleep, "settle")
+        self.events.attach_mock(self.camera, "capture")
+        module = SimpleNamespace(axidraw=SimpleNamespace(AxiDraw=lambda: self.ad))
+        patches = [
+            patch.dict("sys.modules", {"pyaxidraw": module}),
+            patch.object(scanner, "CAPTURES_DIR", self.output),
+            patch.object(scanner.subprocess, "run", self.camera),
+            patch.object(scanner.time, "sleep", self.sleep),
+            patch("builtins.print"),
+        ]
+        for patcher in patches:
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def save_image(self, command, *, check):
+        self.assertTrue(check)
+        self.assertEqual(command[:-2], [
+            "rpicam-still", "-n", "--immediate",
+            "--shutter", "16000", "--gain", "1", "--awbgains", "3,1.15",
+            "--sharpness", "0", "--contrast", "1.15", "--denoise", "cdn_hq",
+        ])
+        self.assertEqual(command[-2], "-o")
+        Path(command[-1]).write_bytes(b"test image")
+
+    def test_full_grid_and_return(self):
+        scanner.main()
+        self.assertEqual(self.ad.options.units, 2)
+        self.assertEqual(self.ad.options.model, 2)
+        self.assertIs(self.ad.errors.connect, True)
+        self.assertIs(self.ad.errors.button, True)
+        self.assertIs(self.ad.errors.disconnect, True)
+        images = list(self.output.glob("*/*.jpg"))
+        self.assertEqual(len(images), 121)
+        expected = []
+        folder = images[0].parent
+        for y in range(11):
+            for x in range(11):
+                image = folder / f"x{x:03d}_y{y:03d}.jpg"
+                self.assertTrue(image.is_file())
+                expected.extend([
+                    call.move(x, y), call.block(), call.settle(0.5),
+                    call.capture([*scanner.CAMERA_COMMAND, "-o", str(image)], check=True),
+                ])
+        self.assertEqual(self.events.mock_calls, expected + [call.move(0, 0), call.block()])
+        self.ad.disconnect.assert_called_once_with()
+
+    def test_safety_bounds(self):
+        for x, y in [(0, 0), (100, 100), (0, 100), (100, 0)]:
+            with self.subTest(x=x, y=y):
+                scanner.move_mm(self.ad, x, y)
+                self.ad.moveto.assert_called_with(x, y)
+        self.ad.reset_mock()
+        for x, y in [
+            (-0.001, 0), (0, -0.001), (100.001, 0), (0, 100.001),
+            (float("nan"), 0), (0, float("nan")),
+            (float("inf"), 0), (0, float("inf")),
+        ]:
+            with self.subTest(x=x, y=y), self.assertRaises(ValueError):
+                scanner.move_mm(self.ad, x, y)
+        self.ad.moveto.assert_not_called()
+        self.ad.block.assert_not_called()
+
+    def test_capture_failure_preserves_images_without_return(self):
+        def capture(command, *, check):
+            if self.camera.call_count == 3:
+                raise subprocess.CalledProcessError(1, command)
+            self.save_image(command, check=check)
+
+        self.camera.side_effect = capture
+        with self.assertRaises(subprocess.CalledProcessError):
+            scanner.main()
+        self.assertEqual(len(list(self.output.glob("*/*.jpg"))), 2)
+        self.assertEqual(self.ad.moveto.call_args_list, [call(0, 0), call(1, 0), call(2, 0)])
+        self.ad.disconnect.assert_called_once_with()
+
+    def test_motion_failure_stops_before_capture(self):
+        self.ad.block.side_effect = RuntimeError("Motion failed")
+        with self.assertRaisesRegex(RuntimeError, "Motion failed"):
+            scanner.main()
+        self.ad.moveto.assert_called_once_with(0, 0)
+        self.camera.assert_not_called()
+        self.ad.disconnect.assert_called_once_with()
+
+    def test_missing_or_empty_image_stops(self):
+        for empty in [False, True]:
+            with self.subTest(empty=empty):
+                self.ad.reset_mock()
+                self.camera.reset_mock()
+                self.camera.side_effect = (
+                    lambda command, **kwargs: Path(command[-1]).touch()
+                ) if empty else None
+                with self.assertRaisesRegex(RuntimeError, "did not save an image"):
+                    scanner.main()
+                self.ad.moveto.assert_called_once_with(0, 0)
+                self.camera.assert_called_once()
+                self.ad.disconnect.assert_called_once_with()
+
+    def test_connection_failure_never_moves(self):
+        self.ad.connect.return_value = False
+        with self.assertRaisesRegex(RuntimeError, "Could not connect"):
+            scanner.main()
+        self.ad.moveto.assert_not_called()
+        self.camera.assert_not_called()
+
+    def test_existing_run_is_not_overwritten(self):
+        with patch.object(scanner, "datetime") as clock:
+            clock.now.return_value.strftime.return_value = "existing"
+            folder = self.output / "existing"
+            folder.mkdir()
+            image = folder / "x000_y000.jpg"
+            image.write_bytes(b"keep")
+            with self.assertRaises(FileExistsError):
+                scanner.main()
+            self.assertEqual(image.read_bytes(), b"keep")
+            self.ad.connect.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()
