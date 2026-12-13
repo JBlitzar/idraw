@@ -36,7 +36,6 @@ class ScanTests(unittest.TestCase):
             patch.object(scanner, "GRID_SIZE_MM", 10),
             patch.object(scanner, "PITCH_MM", 1),
             patch.object(scanner, "OFFSET_MM", (0, 0)),
-            patch.object(scanner, "TRIGGER_DWELL_S", 0),
             patch.object(scanner, "camera_session", self.session),
             patch.object(scanner, "urlopen", self.ad.stop_stream),
             patch("builtins.print", self.print),
