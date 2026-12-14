@@ -13,6 +13,14 @@ from scanning.stitch_solve import grid_edges, solve
 from scanning.stitch_tiles import correct, find_lens, find_tiles, flat_field, load_crops, matching_images
 
 JXL_DISTANCE = 1.0  # libjxl's "visually lossless" default
+CAPTURES_DIR = Path(__file__).resolve().parent / "captures"
+
+
+def latest_run():
+    runs = sorted(path for path in CAPTURES_DIR.iterdir() if path.is_dir())
+    if not runs:
+        raise ValueError(f"No runs in {CAPTURES_DIR}")
+    return runs[-1]
 
 
 def find_encoder():
@@ -81,10 +89,12 @@ def report(fit, transform, pitch_mm, edges, size):
 
 def main():
     parser = argparse.ArgumentParser(description="Stitch a scan run into stitched.jxl and stitched_debug.jxl.")
-    parser.add_argument("run", type=Path, help="Capture folder with x###_y###.jpg tiles")
-    parser.add_argument("--pitch", type=float, required=True, help="Grid pitch in mm (PITCH_MM of the scan)")
+    parser.add_argument("run", type=Path, nargs="?", default=None,
+                        help="Capture folder with x###_y###.jpg tiles (default: latest in scanning/captures)")
+    parser.add_argument("--pitch", type=float, default=0.5,
+                        help="Grid pitch in mm, the scan's PITCH_MM (default: 0.5)")
     args = parser.parse_args()
-    stitch(args.run, args.pitch)
+    stitch(args.run or latest_run(), args.pitch)
 
 
 if __name__ == "__main__":

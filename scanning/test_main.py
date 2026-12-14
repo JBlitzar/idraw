@@ -97,6 +97,16 @@ class ScanTests(unittest.TestCase):
             scanner.main()
         self.assertEqual(self.ad.moveto.call_args_list[-1], call(100, 0))
 
+    def test_staging_is_purged_at_start(self):
+        old = self.output / "20260101_000000_000000"
+        old.mkdir()
+        (old / "x000_y000.jpg").write_bytes(b"old run")
+        (self.output / "loose.txt").write_bytes(b"junk")
+        scanner.main()
+        self.assertFalse(old.exists())
+        self.assertFalse((self.output / "loose.txt").exists())
+        self.assertEqual(len(list(self.output.glob("*/*.jpg"))), 121)
+
     def test_keep_command_moves_staged_run_into_captures(self):
         self.kept.mkdir()
         (self.kept / "older").mkdir()

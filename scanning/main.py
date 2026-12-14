@@ -2,6 +2,7 @@ from datetime import datetime
 from pathlib import Path
 import math
 import shlex
+import shutil
 import time
 from urllib.request import urlopen
 
@@ -41,6 +42,10 @@ def main():
 
     output_dir = STAGING_DIR / datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     output_dir.mkdir(parents=True)
+    # Staging holds only the newest run; keeping one is a manual move into captures.
+    for path in STAGING_DIR.iterdir():
+        if path != output_dir:
+            shutil.rmtree(path) if path.is_dir() else path.unlink()
     print(f"Saving captures to {output_dir}", flush=True)
 
     ad = axidraw.AxiDraw()

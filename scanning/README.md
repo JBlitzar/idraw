@@ -28,9 +28,10 @@ then settles for 0.5 seconds before each capture.
 after a successful scan.
 Images are staged in a new `scanning/staging/<timestamp>/` folder, named
 `x<col>_y<row>.jpg` (e.g. `x000_y000.jpg`) by grid index; position in mm is
-`OFFSET_MM` + index × `PITCH_MM`. After a successful scan the script prints a
-one-line command that moves the run into `scanning/captures/`. Runs you don't
-keep stay in staging until you delete them. Positions describe capture centers, not the camera's
+`OFFSET_MM` + index × `PITCH_MM`. Each scan starts by deleting everything
+else in staging, so keep a run (or copy it) before scanning again. After a
+successful scan the script prints a one-line command that moves the run into
+`scanning/captures/`. Positions describe capture centers, not the camera's
 field of view.
 
 Copy kept captures from the Pi to this repo on the Mac (from the repository
@@ -64,10 +65,12 @@ Output is JPEG XL (visually lossless), encoded with `cjxl`:
 brew install jpeg-xl
 ```
 
-From the repository root on the Mac, pass the run folder and the scan's
-`PITCH_MM`:
+From the repository root on the Mac; with no arguments it stitches the latest
+run in `scanning/captures/` at a 0.5 mm pitch. Pass the run folder and the
+scan's `PITCH_MM` to override either:
 
 ```bash
+uv run -m scanning.stitch
 uv run -m scanning.stitch scanning/captures/20261212_182651_662905 --pitch 0.5
 ```
 
