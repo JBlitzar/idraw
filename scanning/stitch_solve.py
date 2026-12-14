@@ -15,10 +15,12 @@ RESIDUAL_LIMIT = 0.02
 MAX_STEP = 1.4  # 70% of the usable lens diameter, i.e. under 30% overlap
 BACKLASH_SIGMA = 10  # effectively free; only keeps the fit solvable when no column-0 edge matched
 ROW_SIGMA = 0.3
+COLUMN_SIGMA = 0.3  # the X axis does not travel straight, so every row shares a per-column offset
 COLUMN_0_SIGMA = 0.3
 SLOP_SIGMA = 0.05
 SCORE_SCALE = 20  # a typical peak score, in noise sigmas, for a ~1 px match
 MIN_STEP_SUPPORT = 0.25  # fraction of pairs that must agree on the initial grid step
+CAMERA_FIXED = 0.5  # a shift whose support along the other axis exceeds this fraction of its own is camera-fixed
 MAX_SKEW_DEG = 5
 MAX_SCALE_RATIO = 1.2
 HINT = "check overlap (use a smaller pitch) and focus"
@@ -30,6 +32,7 @@ class Fit:
     step_y: np.ndarray
     column_0: np.ndarray  # (rows, 2) offset of each row's first tile, backlash included
     row_offsets: np.ndarray  # (rows, 2)
+    column_offsets: np.ndarray  # (cols, 2)
     slop: np.ndarray  # (tiles, 2)
     positions: np.ndarray  # (tiles, 2) camera pixels; shift from tile i to j is positions[i] - positions[j]
     shifts: np.ndarray  # (edges, 3) chosen (dx, dy, score), NaN where none
@@ -45,10 +48,11 @@ def grid_edges(cols, rows):
 def layout(cols, rows):
     """Sparse map from unknowns to tile coordinates (row 2k+d is tile k, axis d), plus prior sigmas.
 
-    Unknowns: step_x, step_y, backlash, then per row: offset and column-0 deviation, then per tile slop.
+    Unknowns: step_x, step_y, backlash, then per row: offset and column-0 deviation, then per column offset, then per tile slop.
     """
     n = cols * rows
-    row_at, column_0_at, slop_at = 6, 6 + 2 * rows, 6 + 4 * rows
+    row_at, column_0_at, column_at = 6, 6 + 2 * rows, 6 + 4 * rows
+    slop_at = column_at + 2 * cols
     k = np.arange(n)
     col, row, first = k % cols, k // cols, k % cols == 0
     outs, unknowns, values = [], [], []
@@ -65,15 +69,17 @@ def layout(cols, rows):
         add(out[first], 4 + d, 1)
         add(out, row_at + 2 * row + d, 1)
         add(out[first], column_0_at + 2 * row[first] + d, 1)
+        add(out, column_at + 2 * col + d, 1)
         add(out, slop_at + 2 * k + d, 1)
     entries = (np.concatenate(values), (np.concatenate(outs), np.concatenate(unknowns)))
     design = sparse.csr_matrix(entries, shape=(2 * n, slop_at + 2 * n))
     sigmas = np.full(design.shape[1], np.inf)
     sigmas[4:6] = BACKLASH_SIGMA
     sigmas[row_at:column_0_at] = ROW_SIGMA
-    sigmas[column_0_at:slop_at] = COLUMN_0_SIGMA
+    sigmas[column_0_at:column_at] = COLUMN_0_SIGMA
+    sigmas[column_at:slop_at] = COLUMN_SIGMA
     sigmas[slop_at:] = SLOP_SIGMA
-    return design, sigmas, (row_at, column_0_at, slop_at)
+    return design, sigmas, (row_at, column_0_at, column_at, slop_at)
 
 
 def fit_unknowns(design, sigmas, edges, measured, active, radius):
@@ -118,6 +124,33 @@ def consensus(points, scores, tolerance, chunk=256):
         has = best.any(axis=1)
         choice[has] = np.argmax(np.where(best, strength, -np.inf), axis=1)[has]
     return choice
+
+
+def support(candidates, centers, tolerance, chunk=256):
+    """Number of edges with a candidate within tolerance of each center."""
+    valid = np.isfinite(candidates[..., 2])
+    counts = [np.zeros(0, int)]
+    for start in range(0, len(centers), chunk):
+        offset = candidates[None, ..., :2] - centers[start:start + chunk, None, None]
+        counts.append((valid & (np.hypot(offset[..., 0], offset[..., 1]) < tolerance)).any(axis=2).sum(axis=1))
+    return np.concatenate(counts)
+
+
+def drop_camera_fixed(edges, candidates, radius):
+    """Blanks candidates that pairs along the other axis share about as often; the stage cannot step the same way along both."""
+    horizontal = edges[:, 1] == edges[:, 0] + 1
+    tolerance = STEP_AGREEMENT * radius
+    kept = candidates.copy()
+    for own, other in [(horizontal, ~horizontal), (~horizontal, horizontal)]:
+        chosen = candidates[own]
+        valid = np.isfinite(chosen[..., 2])
+        points = chosen[valid][:, :2]
+        same = support(chosen, points, tolerance) / len(chosen)
+        across = support(candidates[other], points, tolerance) / max(other.sum(), 1)
+        fixed = np.zeros(valid.shape, bool)
+        fixed[valid] = across > CAMERA_FIXED * same
+        kept[np.flatnonzero(own)[np.nonzero(fixed)[0]], np.nonzero(fixed)[1]] = np.nan
+    return kept
 
 
 def initial_step(edges, candidates, cols, horizontal, radius):
@@ -180,13 +213,14 @@ def reject_outliers(edges, measured, active, positions, radius):
 def solve(cols, rows, edges, candidates, radius):
     if cols < 3:
         raise ValueError("Need at least 3 columns to separate the row-start offset from the grid step")
+    candidates = drop_camera_fixed(edges, candidates, radius)
     step_x = initial_step(edges, candidates, cols, True, radius)
     step_y = initial_step(edges, candidates, cols, False, radius)
     longest = max(np.linalg.norm(step_x), np.linalg.norm(step_y))
     if longest > MAX_STEP * radius:
         raise ValueError(f"Step of {longest:.0f} px leaves under 30% overlap in a {2 * radius} px lens; use a smaller pitch")
     check_plausible(step_x, step_y)
-    design, sigmas, (row_at, column_0_at, slop_at) = layout(cols, rows)
+    design, sigmas, (row_at, column_0_at, column_at, slop_at) = layout(cols, rows)
     unknowns = np.zeros(design.shape[1])
     unknowns[:4] = [*step_x, *step_y]
     previous = None
@@ -207,8 +241,9 @@ def solve(cols, rows, edges, candidates, radius):
     check_plausible(unknowns[0:2], unknowns[2:4])
     return Fit(
         step_x=unknowns[0:2], step_y=unknowns[2:4],
-        column_0=unknowns[4:6] + unknowns[column_0_at:slop_at].reshape(-1, 2),
+        column_0=unknowns[4:6] + unknowns[column_0_at:column_at].reshape(-1, 2),
         row_offsets=unknowns[row_at:column_0_at].reshape(-1, 2),
+        column_offsets=unknowns[column_at:slop_at].reshape(-1, 2),
         slop=unknowns[slop_at:].reshape(-1, 2), positions=(design @ unknowns).reshape(-1, 2),
         shifts=measured, accepted=active,
     )

@@ -82,7 +82,7 @@ class CameraTests(unittest.TestCase):
     def test_session_starts_and_warms_only_once(self):
         self.process.wait.side_effect = [subprocess.TimeoutExpired("camera", 3), 0]
         with patch.object(camera.subprocess, "Popen", return_value=self.process) as start:
-            with camera.camera_session(self.directory) as session:
+            with camera.camera_session(self.directory, 4000, 1.5) as session:
                 camera_dir = session.directory
                 self.capture = session
                 self.directory = camera_dir
@@ -93,9 +93,10 @@ class CameraTests(unittest.TestCase):
                     "rpicam-still", "-n", "--timeout", "0", "--keypress", "--zsl",
                     "--width", "4608", "--height", "2592",
                     "--autofocus-mode", "manual", "--lens-position", "0",
-                    "--shutter", "16000", "--gain", "1", "--awbgains", "3,1.15",
+                    "--awbgains", "3,1.15",
                     "--sharpness", "0", "--contrast", "1.15", "--denoise", "cdn_hq",
                     "--quality", "97", "--framestart", "0",
+                    "--shutter", "4000", "--gain", "1.5",
                     "--latest", str(camera_dir / "latest.jpg"),
                     "-o", str(camera_dir / "frame%06d.jpg"),
                 ],
@@ -111,7 +112,7 @@ class CameraTests(unittest.TestCase):
         self.process.poll.return_value = 1
         with patch.object(camera.subprocess, "Popen", return_value=self.process):
             with self.assertRaisesRegex(RuntimeError, "Camera exited"):
-                with camera.camera_session(self.directory):
+                with camera.camera_session(self.directory, 4000, 1.5):
                     self.fail("Failed camera must not start scanning")
         self.process.stdin.close.assert_called_once()
         self.assertEqual(list(self.directory.iterdir()), [])
@@ -124,7 +125,7 @@ class CameraTests(unittest.TestCase):
         ]
         with patch.object(camera.subprocess, "Popen", return_value=self.process):
             with self.assertRaisesRegex(RuntimeError, "Motion failed"):
-                with camera.camera_session(self.directory):
+                with camera.camera_session(self.directory, 4000, 1.5):
                     raise RuntimeError("Motion failed")
         self.process.terminate.assert_called_once()
         self.process.kill.assert_called_once()

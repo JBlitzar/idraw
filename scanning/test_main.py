@@ -17,6 +17,7 @@ class ScanTests(unittest.TestCase):
         self.output.mkdir()
         self.ad = MagicMock()
         self.ad.connect.return_value = True
+        self.ad.lock_exposure.return_value = (4000, 1.0)
         self.events = MagicMock()
         self.events.attach_mock(self.ad.moveto, "move")
         self.events.attach_mock(self.ad.block, "block")
@@ -37,6 +38,7 @@ class ScanTests(unittest.TestCase):
             patch.object(scanner, "PITCH_MM", 1),
             patch.object(scanner, "OFFSET_MM", (0, 0)),
             patch.object(scanner, "camera_session", self.session),
+            patch.object(scanner, "lock_exposure", self.ad.lock_exposure),
             patch.object(scanner.time, "sleep", self.sleep),
             patch.object(scanner, "urlopen", self.ad.stop_stream),
             patch("builtins.print", self.print),
@@ -71,7 +73,8 @@ class ScanTests(unittest.TestCase):
         self.assertEqual(self.events.mock_calls, expected + [call.move(0, 0), call.block()])
         self.assertEqual(self.ad.mock_calls[0], call.stop_stream("http://svc/camera/stop", timeout=15))
         self.ad.disconnect.assert_called_once_with()
-        self.session.assert_called_once_with(folder)
+        self.ad.lock_exposure.assert_called_once_with(folder)
+        self.session.assert_called_once_with(folder, 4000, 1.0)
         self.session.return_value.__exit__.assert_called_once()
         self.progress.assert_called_once_with(total=121, unit="img")
         self.assertEqual(self.progress.return_value.__enter__.return_value.update.call_count, 121)

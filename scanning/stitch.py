@@ -76,12 +76,14 @@ def report(fit, transform, pitch_mm, edges, size):
     skew = np.degrees(np.arccos(np.dot(fit.step_x, fit.step_y) / np.linalg.norm(fit.step_x) / np.linalg.norm(fit.step_y))) - 90
     column_0 = fit.column_0 @ camera_to_um.T
     row_shift = np.linalg.norm(fit.row_offsets @ camera_to_um.T, axis=1)
+    column_shift = np.linalg.norm(fit.column_offsets @ camera_to_um.T, axis=1)
     slop = np.linalg.norm(fit.slop @ camera_to_um.T, axis=1)
     measured = np.isfinite(fit.shifts[:, 0]).sum()
     print(f"Scale: X {pitch_mm * 1000 / np.linalg.norm(fit.step_x):.3f} um/px, Y {pitch_mm * 1000 / np.linalg.norm(fit.step_y):.3f} um/px")
     print(f"Camera rotation: {np.degrees(np.arctan2(fit.step_x[1], fit.step_x[0])):.2f} deg, skew {skew:.2f} deg")
     print(f"Row-start (column 0) offset: mean X {column_0[:, 0].mean():.0f} um, Y {column_0[:, 1].mean():.0f} um; per row X {np.round(column_0[:, 0]).astype(int).tolist()}")
     print(f"Row offsets: RMS {np.sqrt(np.mean(row_shift ** 2)):.0f} um, max {row_shift.max():.0f} um")
+    print(f"Column offsets: RMS {np.sqrt(np.mean(column_shift ** 2)):.0f} um, max {column_shift.max():.0f} um")
     print(f"Tile slop: RMS {np.sqrt(np.mean(slop ** 2)):.0f} um, max {slop.max():.0f} um")
     print(f"Matches: {fit.accepted.sum()} kept, {measured - fit.accepted.sum()} rejected, {len(edges) - measured} blank")
     print(f"Output: {size[0]}x{size[1]} px at {pitch_mm * 1000 / np.linalg.norm(transform @ fit.step_x):.3f} um/px", flush=True)

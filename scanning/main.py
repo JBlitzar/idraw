@@ -9,6 +9,7 @@ from urllib.request import urlopen
 from tqdm import tqdm
 
 from scanning.camera import camera_session
+from scanning.exposure import lock_exposure
 
 
 GRID_SIZE_MM = 20
@@ -61,7 +62,8 @@ def main():
         raise RuntimeError("Could not connect to the plotter")
 
     try:
-        with camera_session(output_dir) as camera, tqdm(total=(steps + 1) ** 2, unit="img") as progress:
+        shutter_us, gain = lock_exposure(output_dir)
+        with camera_session(output_dir, shutter_us, gain) as camera, tqdm(total=(steps + 1) ** 2, unit="img") as progress:
             for row in range(steps + 1):
                 for col in range(steps + 1):
                     x = round(OFFSET_MM[0] + col * PITCH_MM, 6)

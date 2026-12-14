@@ -48,7 +48,13 @@ On an error, the script stops without returning and preserves saved images.
 Reposition at the origin before another run after an interrupted scan.
 
 Camera settings:
-`--shutter 16000 --gain 1 --awbgains 3,1.15 --sharpness 0 --contrast 1.15 --denoise cdn_hq`.
+`--awbgains 3,1.15 --sharpness 0 --contrast 1.15 --denoise cdn_hq`.
+Exposure is locked before the scan, at the head's current position: up to
+5 single-shot probes scale `--shutter` (100–33000 µs, starting at 16000) until
+the 99.5th-percentile gray inside the lens circle is within 10% of 225/255.
+A clipped probe cuts the shutter 4x. Gain stays 1 unless the shutter is at
+its maximum, then rises up to 4. The chosen values are printed and written
+to `exposure.json` in the run folder; they stay fixed for the whole scan.
 One camera process stays open for the scan, with a single 3-second warm-up.
 Captures use zero-shutter-lag mode for temporal denoising, 4608 × 2592
 output, and JPEG quality 97. Each capture waits for the JPEG to finish
@@ -77,18 +83,23 @@ uv run -m scanning.stitch scanning/captures/20261212_182651_662905 --pitch 0.5
 It writes `stitched.jxl` (oriented so plotter +X is right and +Y is down,
 cropped to the largest fully covered rectangle) and `stitched_debug.jxl`
 into the run folder, and prints the fitted scale, camera rotation, skew,
-row-start offset, and slop.
+row-start offset, row and column offsets, and slop.
 
 How it works:
 - The usable lens circle is found from the median of up to 101 evenly spaced
   frames. Each tile is divided by a smoothed median frame (flat-field).
-- Neighbors are matched by phase correlation. Matches must land near the
+- Neighbors are matched by phase correlation. Shifts that horizontal and
+  vertical pairs share about equally often come from a pattern fixed to the
+  camera, not a stage step, and are discarded. The starting grid step is the
+  shift most pairs along each axis agree on. Matches must land near the
   predicted shift. Vertical matches between two rows must agree on one row
   offset, or that row link is dropped.
 - One weighted least-squares fit gives the global grid step (rotation, scale,
-  skew), an offset for each row, the offset of each row's first tile (the
+  skew), an offset for each row, an offset for each column (the X axis does
+  not travel in a straight line), the offset of each row's first tile (the
   scan approaches column 0 from the opposite direction), and a small slop per
-  tile. Tiles with no good matches fall back to that model.
+  tile. Tiles with no good matches fall back to that model, so a blank tile
+  still follows its row and column.
 - Tiles are blended with weights that fall off toward the lens edge.
 
 Per-tile work runs on all cores. A 41x41 run takes about 35 s and peaks

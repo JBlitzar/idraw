@@ -5,13 +5,16 @@ from tempfile import TemporaryDirectory
 import time
 
 
-CAMERA_COMMAND = [
-    "rpicam-still", "-n", "--timeout", "0", "--keypress", "--zsl",
+IMAGE_FLAGS = [
     "--width", "4608", "--height", "2592",
     "--autofocus-mode", "manual", "--lens-position", "0",
-    "--shutter", "16000", "--gain", "1", "--awbgains", "3,1.15",
+    "--awbgains", "3,1.15",
     "--sharpness", "0", "--contrast", "1.15", "--denoise", "cdn_hq",
-    "--quality", "97", "--framestart", "0",
+    "--quality", "97",
+]
+CAMERA_COMMAND = [
+    "rpicam-still", "-n", "--timeout", "0", "--keypress", "--zsl",
+    *IMAGE_FLAGS, "--framestart", "0",
 ]
 
 
@@ -46,12 +49,13 @@ class Camera:
 
 
 @contextmanager
-def camera_session(directory):
+def camera_session(directory, shutter_us, gain):
     with TemporaryDirectory(prefix=".camera-", dir=directory) as temporary:
         camera_dir = Path(temporary).resolve()
         process = subprocess.Popen(
             [
                 *CAMERA_COMMAND,
+                "--shutter", str(shutter_us), "--gain", str(gain),
                 "--latest", str(camera_dir / "latest.jpg"),
                 "-o", str(camera_dir / "frame%06d.jpg"),
             ],
