@@ -1,4 +1,5 @@
 import math
+import cmath
 import random
 from copy import deepcopy
 from dataclasses import dataclass
@@ -289,17 +290,247 @@ def warped_grid2(w, h):
 DESIGNS = [schotter, dissolve_dots, warped_grid2, warped_stripes, moire, warped_grid, dissolve_dots2, schotter]
 
 
+# --- sheet 2 designs ---
+
+
+def _mapped_squares(w, h, f, x0d, x1d, y0d, y1d, nx, ny, cover):
+    # jittered rotated squares through a conformal map. cover=True scales so
+    # the image overflows the frame (clipping prunes it); cover=False fits.
+    cells = []
+    allpts = []
+    dx, dy = (x1d - x0d) / nx, (y1d - y0d) / ny
+    for i in range(nx):
+        for j in range(ny):
+            cx = x0d + (i + 0.5) * dx + random.uniform(-0.3, 0.3) * dx
+            cy = y0d + (j + 0.5) * dy + random.uniform(-0.3, 0.3) * dy
+            th = random.uniform(0, math.pi)
+            s = 0.5 * min(dx, dy) * random.uniform(0.6, 1.0)
+            corners = [
+                complex(
+                    cx + s * math.cos(th + q * math.pi / 2),
+                    cy + s * math.sin(th + q * math.pi / 2),
+                )
+                for q in range(4)
+            ]
+            pts = []
+            for q in range(4):
+                a, b = corners[q], corners[(q + 1) % 4]
+                for k in range(4):
+                    pts.append(a + (b - a) * (k / 4))
+            m = [f(p) for p in pts]
+            m.append(m[0])
+            cells.append(m)
+            allpts += m
+    xs = [p.real for p in allpts]
+    ys = [p.imag for p in allpts]
+    fit = min((w - 0.1) / (max(xs) - min(xs)), (h - 0.1) / (max(ys) - min(ys)))
+    sc = max((w - 0.1) / (max(xs) - min(xs)), (h - 0.1) / (max(ys) - min(ys))) if cover else fit
+    ox = (w - sc * (max(xs) + min(xs))) / 2
+    oy = (h - sc * (max(ys) + min(ys))) / 2
+    return [[(p.real * sc + ox, p.imag * sc + oy) for p in cell] for cell in cells]
+
+
+def conformal_exp(w, h):
+    # e^z: log-polar zoom, scaled to overflow so it covers the whole bookmark
+    return _mapped_squares(w, h, cmath.exp, -1.4, 0.9, -1.3, 1.3, 7, 18, cover=True)
+
+
+def conformal_sin(w, h):
+    # sin(z): ellipse/hyperbola orthogonal mesh, fits the tall frame natively
+    return _mapped_squares(w, h, cmath.sin, -0.3, 0.3, -1.65, 1.65, 6, 18, cover=False)
+
+
+def conformal_joukowski(w, h):
+    # z + c/z dipole: pinch distortion at the origin, cover-scaled and pruned
+    return _mapped_squares(
+    )
+
+
+def square_field(w, h):
+    # giant grid of rotated squares well past the frame edges; clipping prunes
+    sp = 0.14
+    nx, ny = int((w + 1.0) / sp), int((h + 1.0) / sp)
+    cells = []
+    for i in range(nx):
+        for j in range(ny):
+            cx = -0.5 + (i + 0.5) * sp
+            cy = -0.5 + (j + 0.5) * sp
+            th = random.uniform(0, math.pi)
+            s = sp * 0.5 * random.uniform(0.7, 1.0)
+            pts = []
+            for q in range(4):
+                a = th + q * math.pi / 2
+                pts.append((cx + s * math.sqrt(2) * math.cos(a), cy + s * math.sqrt(2) * math.sin(a)))
+            pts.append(pts[0])
+            cells.append(pts)
+    return cells
+
+
+# Code 39: 9 elements per char (b,s,b,s,b,s,b,s,b), n=narrow w=wide
+CODE39 = {
+    "H": "wnnnnwnnw",
+    "E": "wnnnwwnnn",
+    "L": "nnwnnnnww",
+    "O": "wnnnwnnwn",
+    " ": "nwwnnnwnn",
+    "W": "wwwnnnnnn",
+    "R": "wnnnnnwwn",
+    "D": "nnnnwwnnw",
+    "*": "nwnnwnwnn",
+}
+
+
+def barcode(w, h):
+    # real Code 39 of "HELLO WORLD", drawn so the stripes run across the
+    # bookmark's long axis (vertical once rotated)
+    narrow = 0.022
+    msg = "*HELLO WORLD*"
+    units = 16 * len(msg) + 12  # 15/char + separator, plus quiet zones
+    y = h / 2 - units * narrow / 2
+
+    def bar(bx, bw):
+        cy = bx + bw / 2
+        if bw <= narrow:
+            paths.append([(0.06, cy), (w - 0.06, cy)])
+        else:
+            for off in (-0.018, 0.018):
+                paths.append([(0.06, cy + off), (w - 0.06, cy + off)])
+
+    paths = []
+    for c in msg:
+        pat = CODE39[c]
+        for i, e in enumerate(pat):
+            bw = (3 if e == "w" else 1) * narrow
+            if i % 2 == 0:
+                bar(y, bw)
+            y += bw
+        y += narrow  # inter-character space
+    return paths
+
+
+def fourier_square(w, h):
+    # pure sine for the first stretch, harmonics ramping to 61 by 45% of the
+    # length, then a square wave flat enough that the Gibbs ripple disappears
+    f0 = 2 * math.pi / 1.25
+    K = 61
+    t1, t2 = 0.15 * h, 0.45 * h
+    pts = []
+    t = 0.0
+    while t <= h + 1e-9:
+        u = min(max((t - t1) / (t2 - t1), 0.0), 1.0)
+        k = 1 + int(K * u)
+        v = sum(math.sin(n * f0 * t) / n for n in range(1, k + 1, 2))
+        pts.append((w / 2 + 0.55 * (4 / math.pi) * v, t))
+        t += 0.002
+    return [pts]
+
+
+def blank(w, h):
+    return []
+
+
+def guilloche(w, h):
+    cx = w / 2
+    paths = []
+    for cy in (h * 0.3, h * 0.7):
+        for sc in (1.0, 0.85):
+            pts = []
+            n = 1200
+            for i in range(n + 1):
+                th = 2 * math.pi * i / n
+                r = sc * (0.52 + 0.16 * math.sin(7 * th) + 0.05 * math.sin(17 * th + 1.3))
+                pts.append((cx + r * math.cos(th), cy + r * math.sin(th)))
+            paths.append(pts)
+    return paths
+
+
+def harmonograph(w, h):
+    cx = w / 2
+    paths = []
+    for cy, (f1, f2, p1) in ((h * 0.28, (2, 3, math.pi / 2)), (h * 0.72, (3, 4, 0.0))):
+        pts = []
+        n = 4000
+        T = 16 * math.pi
+        for i in range(n + 1):
+            t = T * i / n
+            x = 0.62 * math.sin(f1 * t + p1) * math.exp(-0.03 * t)
+            y = 0.62 * math.sin(f2 * t) * math.exp(-0.045 * t)
+            pts.append((cx + x, cy + y))
+        paths.append(pts)
+    return paths
+
+
+def hilbert(w, h):
+    # order-5 Hilbert curve in a centered square
+    n = 32
+    side = 1.6
+    ox, oy = w / 2 - side / 2, h / 2 - side / 2
+
+    def d2xy(d):
+        rx = ry = 0
+        x = y = 0
+        s = 1
+        t = d
+        while s < n:
+            rx = 1 & (t // 2)
+            ry = 1 & (t ^ rx)
+            if ry == 0:
+                if rx == 1:
+                    x = s - 1 - x
+                    y = s - 1 - y
+                x, y = y, x
+            x += s * rx
+            y += s * ry
+            t //= 4
+            s *= 2
+        return x, y
+
+    pts = [
+        (ox + (x + 0.5) * side / n, oy + (y + 0.5) * side / n)
+        for x, y in (d2xy(d) for d in range(n * n))
+    ]
+    return [pts]
+
+
+def twisted_stack(w, h):
+    n = 40
+    rc = 1.1 * math.sqrt(2) / 2
+    paths = []
+    for i in range(n):
+        t = i / (n - 1)
+        cy = 0.3 + t * (h - 0.6)
+        ang = t * math.radians(75) + math.pi / 4
+        pts = []
+        for q in range(5):
+            a = ang + q * math.pi / 2
+            pts.append((w / 2 + rc * math.cos(a), cy + rc * math.sin(a)))
+        paths.append(pts)
+    return paths
+
+
+DESIGNS2 = [
+    conformal_exp,
+    conformal_sin,
+    conformal_joukowski,
+    square_field,
+    barcode,
+    fourier_square,
+    blank,
+]
+
+
 def rotate_paths(paths):
     # tall (SW x SH) -> wide (SH x SW), design's bottom edge ends up on the left
     return [[(y, SW - x) for (x, y) in path] for path in paths]
 
 
-def plot_sheet(ad, mirror: bool):
+def plot_sheet(ad, designs, mirror: bool):
+    rows = math.ceil(len(designs) / COLS)
     total_w = COLS * SH + (COLS - 1) * GAP
-    total_h = ROWS * SW + (ROWS - 1) * GAP
+    total_h = rows * SW + (rows - 1) * GAP
     x0 = (SHEET_W - total_w) / 2
     y0 = (SHEET_H - total_h) / 2
-    for i, design in enumerate(DESIGNS):
+    for i, design in enumerate(designs):
         col, row = i % COLS, i // COLS
         fx = x0 + col * (SH + GAP)
         fy = y0 + total_h - (row + 1) * SW - row * GAP
@@ -333,11 +564,19 @@ def main():
 
     ad.penup()
 
-    plot_sheet(ad, mirror=False)
-    ad.penup()
-    ad.goto(0, 0)
-    input("Front done. Flip the paper on its short edge, then press Enter...")
-    plot_sheet(ad, mirror=True)
+    for si, designs in enumerate([DESIGNS, DESIGNS2]):
+        plot_sheet(ad, designs, mirror=False)
+        ad.penup()
+        ad.goto(0, 0)
+        if si == 0:
+            input("Front done. Flip the paper on its short edge, then press Enter...")
+        else:
+            input("Swap in a new sheet, then press Enter...")
+        plot_sheet(ad, designs, mirror=True)
+        ad.penup()
+        ad.goto(0, 0)
+        if si == 0:
+            input("Back done. Remove the sheet and load a fresh one, then press Enter...")
 
     ad.penup()
     ad.goto(0, 0)
