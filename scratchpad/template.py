@@ -18,11 +18,13 @@ def draw_polyline(ad, vertices: list[tuple[float, float]]):
 
 
 def main():
-    from pyaxidraw import axidraw
-    # from fake_ad import FakeAD
+    from fake_ad import FakeAD
 
-    ad = axidraw.AxiDraw()
-    # ad = FakeAD()
+    try:
+        ad = FakeAD()
+    except Exception as e:
+        from pyaxidraw import axidraw
+        ad = axidraw.AxiDraw()
     ad.interactive()
     ad.options.speed_pendown = 80
     ad.options.speed_penup = 80
