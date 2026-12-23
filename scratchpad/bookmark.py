@@ -9,7 +9,8 @@ opensimplex.seed(7)
 
 random.seed(4)
 
-W, H = 2.0, 6.0          # bookmark size (inches)
+SW, SH = 1.75, 5.0       # short, long axis of the design (designs build tall)
+COLS, ROWS = 2, 4
 GAP = 0.15               # gap between bookmarks on the sheet
 SHEET_W, SHEET_H = 11.0, 8.5
 
@@ -288,6 +289,30 @@ def warped_grid2(w, h):
 DESIGNS = [schotter, dissolve_dots, warped_grid2, warped_stripes, moire, warped_grid, dissolve_dots2, schotter]
 
 
+def rotate_paths(paths):
+    # tall (SW x SH) -> wide (SH x SW), design's bottom edge ends up on the left
+    return [[(y, SW - x) for (x, y) in path] for path in paths]
+
+
+def plot_sheet(ad, mirror: bool):
+    total_w = COLS * SH + (COLS - 1) * GAP
+    total_h = ROWS * SW + (ROWS - 1) * GAP
+    x0 = (SHEET_W - total_w) / 2
+    y0 = (SHEET_H - total_h) / 2
+    for i, design in enumerate(DESIGNS):
+        col, row = i % COLS, i // COLS
+        fx = x0 + col * (SH + GAP)
+        fy = y0 + total_h - (row + 1) * SW - row * GAP
+        frame = markframe(fx, fy, SH, SW)
+        print(f"Building {design.__name__}...")
+        paths = rotate_paths(design(SW, SH))
+        if mirror:
+            # flip on the short edge mirrors x; pre-mirror so the back lines up
+            paths = [[(SH - x, y) for (x, y) in path] for path in paths]
+            frame = markframe(SHEET_W - (frame.x + frame.w), frame.y, frame.w, frame.h)
+        draw_paths_in_frame(ad, paths, frame)
+
+
 def main():
     from fake_ad import FakeAD
 
@@ -300,7 +325,7 @@ def main():
 
     ad.interactive()
     ad.options.speed_pendown = 80
-    ad.options.speed_penup = 80
+    ad.options.speed_penup = 100
     ad.options.pen_rate_lower = 100
     ad.options.pen_rate_raise = 100
     if not ad.connect():
@@ -308,14 +333,11 @@ def main():
 
     ad.penup()
 
-    total = len(DESIGNS) * W + (len(DESIGNS) - 1) * GAP
-    x0 = (SHEET_W - total) / 2
-    y0 = (SHEET_H - H) / 2
-    for i, design in enumerate(DESIGNS):
-        frame = markframe(x0 + i * (W + GAP), y0, W, H)
-        print(f"Building {design.__name__}...")
-        paths = design(W, H)
-        draw_paths_in_frame(ad, paths, frame)
+    plot_sheet(ad, mirror=False)
+    ad.penup()
+    ad.goto(0, 0)
+    input("Front done. Flip the paper on its short edge, then press Enter...")
+    plot_sheet(ad, mirror=True)
 
     ad.penup()
     ad.goto(0, 0)
