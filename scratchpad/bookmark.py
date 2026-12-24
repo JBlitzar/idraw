@@ -6,6 +6,8 @@ from dataclasses import dataclass
 
 import opensimplex
 
+from pp import greedy_linemerge_reorder_kdtree
+
 opensimplex.seed(7)
 
 random.seed(4)
@@ -86,6 +88,7 @@ def draw_paths_in_frame(ad, paths: list[list[tuple[float, float]]], frame: markf
                 cur.append(b)
     flush()
 
+    out = greedy_linemerge_reorder_kdtree(out)
     for path in out:
         draw_polyline(ad, path)
 

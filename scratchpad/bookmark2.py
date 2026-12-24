@@ -86,10 +86,18 @@ def conformal_pow(w, h):
 
 
 def conformal_mobius(w, h):
-    # (z-1)/(z+1): pole at -1, squares sweep away in circular arcs
+    # double zeros at (0.9, 1.25) and (0.9, 3.75): each piles squares at an
+    # image point, and f(sigma(z)) = conj(f(z)) for sigma the reflection in
+    # y=2.5, so the pair lands exactly mirrored on the rotated bookmark
+    p1 = complex(0.9, 1.25)
+    p2 = complex(0.9, 3.75)
+
+    def f(z):
+        return ((z - p1) * (z - p2)) ** 2 - (z - 2.5j) + 0.85
+
     return _mapped_squares(
-        w, h, lambda z: (z - 1) / (z + 1), -2.4, 2.4, -1.2, 1.2, 0.10,
-        cover=True, avoid=[(-1.0, 0.0, 0.5)], cap=10,
+        w, h, f, -0.3, w + 0.3, -0.3, h + 0.3, 0.07,
+        cover=True, cap=3.5,
     )
 
 
@@ -191,10 +199,25 @@ def blank(w, h):
     return []
 
 
+def conformal_tripoles(w, h):
+    # sum of three simple poles just outside the page: no singularities in
+    # the domain, the whole field warps toward the nearest pole
+    poles = ((-1.6, 1.2, 1.5), (3.3, 3.8, 1.5), (0.9, 6.8, 1.5))
+
+    def f(z):
+        return sum(c / (z - complex(px, py)) for px, py, c in poles)
+
+    return _mapped_squares(
+        w, h, f, -0.3, w + 0.3, -0.3, h + 0.3, 0.10,
+        cover=True, cap=14,
+    )
+
+
 DESIGNS2 = [
     conformal_exp,
     #conformal_pow,
-   # conformal_mobius,
+   conformal_mobius,
+   conformal_tripoles,
     #conformal_sin_inv,
     #square_field,
     #barcode,
